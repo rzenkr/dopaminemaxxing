@@ -1,0 +1,2 @@
+# Dopaminemaxxing 0.1 Alpha
+Independent offline job-card UI simulator. Not affiliated with Grab. All offers, earnings and locations are fictional. Do not use while driving. This prototype runs only in its own foreground activity, with no overlay, network, account access, or audio. Start a session manually or preview either card. Stop ends the session. GitHub Actions builds a debug APK; download the artifact from the completed workflow and extract it. Build has not been tested locally.
