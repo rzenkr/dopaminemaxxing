@@ -1,29 +1,103 @@
 package com.example.dopaminemaxxing;
-import android.app.*;import android.os.*;import android.graphics.Color;import android.graphics.Typeface;import android.view.*;import android.widget.*;import java.util.*;import java.text.*;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.text.TextUtils;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.text.*;
+
 public class MainActivity extends Activity {
- final int NAVY=0xff191f2f,BODY=0xff262c42,GREEN=0xff00b94b; final Handler h=new Handler(); final Random r=new Random();
- String[] names={"Bike Standard","Bike Hemat","GrabFood","GrabMart","GrabExpress Instant","GrabExpress Multi Instant","GrabExpress Same Day"};
- String[] labels={"Interval minimum (menit)","Interval maksimum (menit)","Argo minimum (Rp)","Argo maksimum (Rp)","Pickup minimum (km)","Pickup maksimum (km)","Drop-off minimum (km)","Drop-off maksimum (km)"};
- String[] defaults={"2","5","10000","50000","0.5","5","1","15"}; EditText[] fields=new EditText[8]; CheckBox[] checks=new CheckBox[7]; Spinner mode; boolean running=false; int generation=0; double[] vals=new double[8]; boolean[] enabled=new boolean[7]; int selectedMode=0;
- android.content.SharedPreferences prefs; LinearLayout root;
- public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("settings",0);getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);home();}
- int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
- LinearLayout column(int color){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setBackgroundColor(color);return l;}
- TextView text(LinearLayout l,String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setPadding(0,dp(5),0,dp(5));l.addView(t);return t;}
- void button(LinearLayout l,String s,Runnable a){Button b=new Button(this);b.setText(s);b.setAllCaps(false);l.addView(b);b.setOnClickListener(v->a.run());}
- void home(){generation++; root=column(NAVY);ScrollView scroll=new ScrollView(this);LinearLayout l=column(NAVY);l.setPadding(dp(16),dp(12),dp(16),dp(16));scroll.addView(l);root.addView(scroll);setContentView(root);text(l,"Dopaminemaxxing • Alpha",24,-1,true);text(l,"SIMULASI OFFLINE — hanya saat tidak berkendara",14,-1,false);text(l,running?"Sesi aktif":"Sesi berhenti",16,-1,true);
- mode=new Spinner(this);mode.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Random","Turbo","Sortir"}));mode.setSelection(prefs.getInt("mode",0));l.addView(mode);
- for(int i=0;i<8;i++){text(l,labels[i],14,-1,false);fields[i]=new EditText(this);fields[i].setInputType(8194);fields[i].setText(prefs.getString("v"+i,defaults[i]));l.addView(fields[i]);}
- for(int i=0;i<7;i++){checks[i]=new CheckBox(this);checks[i].setText(names[i]);checks[i].setChecked(prefs.getBoolean("s"+i,true));l.addView(checks[i]);}
- button(l,"Simpan pengaturan",()->{if(save())Toast.makeText(this,"Tersimpan",0).show();});button(l,"Start sesi",()->{if(save()){running=true;home();schedule();}});button(l,"Stop",()->{running=false;home();});button(l,"Test Turbo",()->{if(save())show(true);});button(l,"Test Sortir",()->{if(save())show(false);});}
- boolean save(){try{for(int i=0;i<8;i++){vals[i]=Double.parseDouble(fields[i].getText().toString());if(!Double.isFinite(vals[i])||vals[i]<0||vals[i]>(i<2?120:i<4?1000000:200))throw new Exception();}for(int i=0;i<8;i+=2)if(vals[i]>vals[i+1])throw new Exception();if(vals[0]<0.1)throw new Exception();boolean any=false;for(int i=0;i<7;i++){enabled[i]=checks[i].isChecked();any|=enabled[i];}if(!any)throw new Exception();selectedMode=mode.getSelectedItemPosition();android.content.SharedPreferences.Editor e=prefs.edit().putInt("mode",selectedMode);for(int i=0;i<8;i++)e.putString("v"+i,fields[i].getText().toString());for(int i=0;i<7;i++)e.putBoolean("s"+i,enabled[i]);e.apply();return true;}catch(Exception e){Toast.makeText(this,"Periksa rentang dan pilih minimal satu layanan",1).show();return false;}}
- double pick(int i){return vals[i]+r.nextDouble()*(vals[i+1]-vals[i]);}
- void schedule(){if(!running)return;int token=++generation;h.postDelayed(()->{if(running&&token==generation)show(selectedMode==1||(selectedMode==0&&r.nextBoolean()));},(long)(pick(0)*60000));}
- void finishCard(){home();schedule();}
- String eta(){return new SimpleDateFormat("hh:mm a",Locale.US).format(new Date(System.currentTimeMillis()+(15+r.nextInt(46))*60000L));}
- void show(boolean turbo){int token=++generation;ArrayList<Integer> a=new ArrayList<>();for(int i=0;i<7;i++)if(enabled[i])a.add(i);if(a.isEmpty()){home();return;}int s=a.get(r.nextInt(a.size()));String time=eta();root=column(BODY);root.setPadding(dp(15),dp(10),dp(15),dp(12));setContentView(root);text(root,"SIMULASI • BUKAN ORDER ASLI",14,0xffff7777,true);
- if(turbo){root.setBackgroundColor(0xff202329);Space top=new Space(this);root.addView(top,new LinearLayout.LayoutParams(1,0,1));LinearLayout dialog=column(0xfff4f4f4);root.addView(dialog);TextView header=text(dialog,names[s],21,-1,false);header.setGravity(17);header.setBackgroundColor(0xff555d6b);header.setPadding(dp(8),dp(12),dp(8),dp(12));TextView msg=text(dialog,"Orderan Turbo sudah diterima otomatis!",21,Color.BLACK,false);msg.setGravity(17);msg.setPadding(dp(16),dp(18),dp(16),dp(10));TextView tick=text(dialog,"✓",90,-1,true);android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setColor(0xff31bb60);circle.setShape(1);tick.setBackground(circle);tick.setGravity(17);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(120),dp(120));p.gravity=1;tick.setLayoutParams(p);TextView sub=text(dialog,s<2?"Penumpang Anda sedang menunggu.":s<4?"Estimasi pengantaran tiba pada\n"+time:"Yuk, mulai!",18,Color.BLACK,false);sub.setGravity(17);sub.setPadding(dp(12),dp(20),dp(12),dp(24));root.addView(new Space(this),new LinearLayout.LayoutParams(1,0,1));button(root,"Tekan untuk melanjutkan",()->finishCard());root.setOnClickListener(v->finishCard());dialog.setOnClickListener(v->finishCard());return;}
- LinearLayout head=column(NAVY);head.setPadding(dp(16),dp(8),dp(16),dp(18));root.addView(head);button(head,"×",()->finishCard());text(head,"Rp",14,-1,false);long fare=Math.round(pick(2));text(head,String.format(new Locale("id","ID"),"%,d",fare),32,-1,false);text(head,"Pendapatan bersih",15,-1,true);text(head,(r.nextBoolean()?"Tunai":"Nontunai")+(r.nextBoolean()?"    Promosi":"")+"       "+Math.min(70,Math.round(fare/1500.0))+" ◆",16,-1,false);text(root,names[s]+(r.nextBoolean()?"  ✓ Pilihan":""),20,-1,true);text(root,"────────────────────────",14,0xff778093,false);text(root,"Estimasi pengantaran tiba pada  "+time,14,-1,false);String[] places={"Toko Sinar Pagi","Kedai Melati","Gedung Cendana","Apartemen Angkasa","Pasar Bintang","Ruko Pelangi"};int x=r.nextInt(places.length),y=(x+1+r.nextInt(places.length-1))%places.length;text(root,"●  "+places[x]+String.format(Locale.US,"  %.2f km",pick(4)),19,-1,true);text(root,"     Jl. Contoh "+(1+r.nextInt(90))+", Tangerang (fiktif)",14,-1,false);text(root,"●  "+places[y]+String.format(Locale.US,"  %.2f km",pick(6)),19,-1,true);text(root,"     Jl. Simulasi "+(1+r.nextInt(90))+", Jakarta (fiktif)",14,-1,false);root.addView(new Space(this),new LinearLayout.LayoutParams(1,0,1));Button accept=new Button(this);accept.setAllCaps(false);accept.setTextColor(-1);accept.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));root.addView(accept,new LinearLayout.LayoutParams(-1,dp(56)));accept.setOnClickListener(v->finishCard());int seconds=s<2?10:s<4?30:60;long end=SystemClock.elapsedRealtime()+seconds*1000L;Runnable countdown=new Runnable(){public void run(){if(token!=generation)return;long left=(end-SystemClock.elapsedRealtime()+999)/1000;if(left<=0){finishCard();return;}accept.setText("Terima                         "+left);h.postDelayed(this,200);}};countdown.run();}
- @Override protected void onStop(){super.onStop();running=false;generation++;h.removeCallbacksAndMessages(null);home();}
- @Override public void onBackPressed(){running=false;home();}
+    private static final int NAVY=0xff191f2f,BODY=0xff262c42,GREEN=0xff00b94b,MUTED=0xffb8becd,WHITE=Color.WHITE;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Random random=new Random();
+    private final String[] names={"Bike Standard","Bike Hemat","GrabFood","GrabMart","GrabExpress Instant","GrabExpress Multi Instant","GrabExpress Same Day"};
+    private final String[] labels={"Interval minimum (menit)","Interval maksimum (menit)","Argo minimum (Rp)","Argo maksimum (Rp)","Pickup minimum (km)","Pickup maksimum (km)","Drop-off minimum (km)","Drop-off maksimum (km)"};
+    private final String[] defaults={"2","5","10000","50000","0.5","5","1","15"};
+    private final EditText[] fields=new EditText[8];
+    private final CheckBox[] checks=new CheckBox[7];
+    private final double[] vals=new double[8];
+    private final boolean[] enabled=new boolean[7];
+    private Spinner mode;
+    private SharedPreferences prefs;
+    private TextView status;
+    private int selectedMode, generation;
+    private boolean cardVisible;
+    @Override public void onCreate(Bundle state){super.onCreate(state);prefs=getSharedPreferences("settings",0);getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);load();home();handleIntent(getIntent());}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
+    private void handleIntent(Intent intent){if(intent!=null&&SimulationService.PREVIEW.equals(intent.getAction())){intent.setAction(null);if(SimulationService.active){load();show(selectedMode==1||(selectedMode==0&&random.nextBoolean()));}}}
+    @Override protected void onResume(){super.onResume();refreshStatus();}
+    @Override protected void onStop(){super.onStop();if(cardVisible)home();}
+    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override public void onBackPressed(){if(cardVisible)home();else super.onBackPressed();}
+    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private LinearLayout col(int color){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(color);return l;}
+    private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
+    private FrameLayout.LayoutParams fp(int w,int h,int g){return new FrameLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h),g);}
+    private TextView text(String s,float size,int color,int weight){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.create(weight==500?"sans-serif-medium":"sans-serif",weight>=700?Typeface.BOLD:Typeface.NORMAL));t.setIncludeFontPadding(false);return t;}
+    private TextView add(LinearLayout l,String s,float size,int color,int weight){TextView t=text(s,size,color,weight);l.addView(t,lp(-1,-2));return t;}
+    private void gap(LinearLayout l,int height){l.addView(new Space(this),lp(1,height));}
+    private void padding(View v,int a,int b,int c,int d){v.setPadding(dp(a),dp(b),dp(c),dp(d));}
+    private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private ImageView icon(int res){ImageView v=new ImageView(this);v.setImageResource(res);v.setScaleType(ImageView.ScaleType.FIT_CENTER);return v;}
+    private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff454d61);l.addView(v,lp(-1,1));}
+    private void action(LinearLayout l,String s,Runnable a){Button b=new Button(this);b.setText(s);b.setAllCaps(false);l.addView(b,lp(-1,-2));b.setOnClickListener(v->a.run());}
+    private void refreshStatus(){if(!cardVisible&&status!=null)status.setText(SimulationService.active?"Sesi aktif • maksimal 30 menit":"Sesi berhenti");}
+    private void home(){generation++;handler.removeCallbacksAndMessages(null);cardVisible=false;
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout l=col(NAVY);padding(l,16,16,16,16);scroll.addView(l);setContentView(scroll);
+        add(l,"Dopaminemaxxing",24,WHITE,700);gap(l,6);add(l,"v0.2 Alpha • Simulator offline",14,MUTED,400);gap(l,10);add(l,"SIMULASI • BUKAN ORDER ASLI",14,0xffff8585,700);gap(l,6);add(l,"Hanya gunakan saat tidak berkendara. Sesi background mengirim notifikasi senyap, bukan overlay.",14,MUTED,400);gap(l,12);
+        status=add(l,"",16,WHITE,500);refreshStatus();gap(l,8);
+        mode=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Random","Turbo","Sortir"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(adapter);mode.setSelection(prefs.getInt("mode",0));l.addView(mode,lp(-1,48));
+        for(int i=0;i<8;i++){gap(l,8);add(l,labels[i],14,MUTED,400);fields[i]=new EditText(this);fields[i].setTextColor(WHITE);fields[i].setSingleLine(true);fields[i].setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(i<2||i>=4?android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL:0));String val=prefs.getString("v"+i,defaults[i]);if(i<2){try{if(Double.parseDouble(val)>30)val=defaults[i];}catch(Exception ignored){val=defaults[i];}}fields[i].setText(val);l.addView(fields[i],lp(-1,-2));}
+        gap(l,10);add(l,"Jenis layanan",16,WHITE,700);for(int i=0;i<7;i++){checks[i]=new CheckBox(this);checks[i].setText(names[i]);checks[i].setTextColor(WHITE);checks[i].setChecked(prefs.getBoolean("s"+i,true));l.addView(checks[i],lp(-1,-2));}
+        action(l,"Simpan pengaturan",()->{if(save())Toast.makeText(this,"Tersimpan",Toast.LENGTH_SHORT).show();});
+        action(l,"Start sesi (30 menit)",()->{if(save())new AlertDialog.Builder(this).setTitle("Mulai sesi simulasi?").setMessage("Pastikan sedang tidak berkendara. Notifikasi latihan dapat dihentikan kapan saja.").setNegativeButton("Batal",null).setPositiveButton("Mulai",(d,w)->startSession()).show();});
+        action(l,"Stop",()->{stopService(new Intent(this,SimulationService.class));status.setText("Sesi berhenti");});
+        action(l,"Test Turbo",()->{if(save())show(true);});action(l,"Test Sortir",()->{if(save())show(false);});
+    }
+    private void load(){for(int i=0;i<8;i++){try{vals[i]=Double.parseDouble(prefs.getString("v"+i,defaults[i]));}catch(Exception e){vals[i]=Double.parseDouble(defaults[i]);}}for(int i=0;i<7;i++)enabled[i]=prefs.getBoolean("s"+i,true);selectedMode=prefs.getInt("mode",0);}
+    private boolean save(){try{double[] tmp=new double[8];boolean[] en=new boolean[7];for(int i=0;i<8;i++){tmp[i]=Double.parseDouble(fields[i].getText().toString());if(!Double.isFinite(tmp[i])||tmp[i]<0||tmp[i]>(i<2?30:i<4?1000000:200))throw new Exception();}for(int i=0;i<8;i+=2)if(tmp[i]>tmp[i+1])throw new Exception();if(tmp[0]<0.1)throw new Exception();boolean any=false;for(int i=0;i<7;i++){en[i]=checks[i].isChecked();any|=en[i];}if(!any)throw new Exception();selectedMode=mode.getSelectedItemPosition();SharedPreferences.Editor e=prefs.edit().putInt("mode",selectedMode);for(int i=0;i<8;i++)e.putString("v"+i,fields[i].getText().toString());for(int i=0;i<7;i++)e.putBoolean("s"+i,en[i]);e.apply();System.arraycopy(tmp,0,vals,0,8);System.arraycopy(en,0,enabled,0,7);return true;}catch(Exception e){Toast.makeText(this,"Periksa rentang (interval 0,1–30 menit) dan pilih minimal satu layanan",Toast.LENGTH_LONG).show();return false;}}
+    private void startSession(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},22);return;}NotificationManager n=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(!n.areNotificationsEnabled()){Toast.makeText(this,"Aktifkan notifikasi aplikasi untuk memulai sesi",Toast.LENGTH_LONG).show();return;}Intent i=new Intent(this,SimulationService.class).setAction(SimulationService.START);try{if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);status.setText("Sesi aktif • maksimal 30 menit");}catch(RuntimeException e){Toast.makeText(this,"Sesi gagal dimulai: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result){super.onRequestPermissionsResult(request,permissions,result);if(request==22&&result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED)startSession();else if(request==22)Toast.makeText(this,"Test kartu tetap bisa digunakan tanpa notifikasi",Toast.LENGTH_LONG).show();}
+    private double pick(int i){return vals[i]+random.nextDouble()*(vals[i+1]-vals[i]);}
+    private String eta(){return new SimpleDateFormat("hh:mm a",Locale.US).format(new Date(System.currentTimeMillis()+(15+random.nextInt(46))*60000L));}
+    private TextView warning(){TextView t=text("SIMULASI • BUKAN ORDER ASLI",13,0xffff8585,700);padding(t,14,10,14,8);return t;}
+    private void show(boolean turbo){handler.removeCallbacksAndMessages(null);int token=++generation;cardVisible=true;ArrayList<Integer> available=new ArrayList<>();for(int i=0;i<7;i++)if(enabled[i])available.add(i);if(available.isEmpty()){home();return;}int s=available.get(random.nextInt(available.size()));String time=eta();if(turbo)showTurbo(s,time);else showSortir(s,time,token);}
+    private void showTurbo(int s,String time){
+        LinearLayout page=col(0xff202329);page.addView(warning(),lp(-1,-2));
+        FrameLayout center=new FrameLayout(this);page.addView(center,new LinearLayout.LayoutParams(-1,0,1));padding(center,8,6,8,6);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);FrameLayout.LayoutParams sp=fp(-1,-2,Gravity.CENTER);center.addView(scroll,sp);
+        LinearLayout dialog=col(0xfff4f4f4);scroll.addView(dialog);TextView header=add(dialog,names[s],21,WHITE,400);header.setGravity(Gravity.CENTER);header.setBackgroundColor(0xff555d6b);padding(header,8,12,8,12);
+        TextView msg=add(dialog,"Orderan Turbo sudah diterima otomatis!",21,Color.BLACK,400);msg.setGravity(Gravity.CENTER);padding(msg,16,18,16,16);
+        ImageView tick=icon(R.drawable.ic_turbo_check);LinearLayout.LayoutParams ip=lp(120,120);ip.gravity=Gravity.CENTER_HORIZONTAL;dialog.addView(tick,ip);gap(dialog,18);
+        TextView sub=add(dialog,s<2?"Penumpang Anda sedang menunggu.":s<4?"Estimasi pengantaran tiba pada":"Yuk, mulai!",18,Color.BLACK,400);sub.setGravity(Gravity.CENTER);padding(sub,12,0,12,0);
+        if(s>=2&&s<4){gap(dialog,5);TextView eta=add(dialog,time,22,Color.BLACK,400);eta.setGravity(Gravity.CENTER);}gap(dialog,24);
+        TextView tap=add(page,"Tekan di mana saja untuk melanjutkan.",18,WHITE,400);tap.setGravity(Gravity.CENTER);padding(tap,8,10,8,16);
+        page.setOnClickListener(v->home());center.setOnClickListener(v->home());dialog.setOnClickListener(v->home());tap.setOnClickListener(v->home());setContentView(page);
+    }
+    private TextView badge(String value,int bg,int fg){TextView t=text(value,12,fg,500);padding(t,5,4,5,4);t.setBackground(shape(bg,2));return t;}
+    private void showSortir(int s,String time,int token){
+        LinearLayout page=col(BODY);setContentView(page);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout contents=col(BODY);scroll.addView(contents);
+        FrameLayout head=new FrameLayout(this);head.setBackgroundColor(NAVY);contents.addView(head,lp(-1,-2));LinearLayout amount=col(Color.TRANSPARENT);padding(amount,34,40,18,30);head.addView(amount,fp(-1,-2,Gravity.TOP));
+        TextView flag=warning();head.addView(flag,fp(-2,-2,Gravity.TOP|Gravity.LEFT));ImageView close=icon(R.drawable.ic_close);close.setContentDescription("Tutup simulasi");FrameLayout.LayoutParams cp=fp(28,28,Gravity.TOP|Gravity.RIGHT);cp.topMargin=dp(12);cp.rightMargin=dp(16);head.addView(close,cp);close.setOnClickListener(v->home());
+        long fare=Math.round(pick(2));add(amount,"Rp",12,MUTED,400);gap(amount,2);add(amount,String.format(new Locale("id","ID"),"%,d",fare),30,WHITE,400);gap(amount,2);add(amount,"Pendapatan bersih",14,WHITE,700);gap(amount,18);
+        LinearLayout tags=row();amount.addView(tags,lp(-1,-2));boolean cash=random.nextBoolean();tags.addView(badge(cash?"Tunai":"Nontunai",cash?0xff356e50:0xff0865a9,WHITE),lp(-2,-2));if(random.nextBoolean()){Space space=new Space(this);tags.addView(space,lp(6,1));tags.addView(badge("Promosi",0xffffcf49,0xff262020),lp(-2,-2));}tags.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));tags.addView(text(String.valueOf(Math.min(70,Math.round(fare/1500.0))),17,WHITE,500),lp(-2,-2));ImageView gem=icon(R.drawable.ic_gem);LinearLayout.LayoutParams gp=lp(19,19);gp.leftMargin=dp(4);tags.addView(gem,gp);
+        LinearLayout info=col(BODY);padding(info,14,14,14,14);contents.addView(info,lp(-1,-2));LinearLayout service=row();info.addView(service,lp(-1,-2));int serviceIcon=s<2?R.drawable.ic_bike:s==2?R.drawable.ic_food:s==3?R.drawable.ic_mart:R.drawable.ic_express;service.addView(icon(serviceIcon),lp(23,23));Space sp=new Space(this);service.addView(sp,lp(8,1));TextView serviceName=text(names[s],17,WHITE,700);serviceName.setMaxLines(2);service.addView(serviceName,new LinearLayout.LayoutParams(0,-2,1));if(random.nextBoolean()){service.addView(icon(R.drawable.ic_choice),lp(23,23));TextView choice=text("Pilihan",12,0xff31c589,400);padding(choice,5,0,0,0);service.addView(choice,lp(-2,-2));}gap(info,13);line(info);gap(info,13);
+        LinearLayout er=row();info.addView(er,lp(-1,-2));TextView est=text(s<2?"Estimasi perjalanan tiba pada":"Estimasi pengantaran tiba pada",12,MUTED,400);er.addView(est,new LinearLayout.LayoutParams(0,-2,1));TextView et=text(time,15,WHITE,500);padding(et,5,0,0,0);er.addView(et,lp(-2,-2));gap(info,13);line(info);gap(info,12);
+        String[] places={"Toko Sinar Pagi","Kedai Melati","Gedung Cendana","Apartemen Angkasa","Pasar Bintang","Ruko Pelangi"};String[] streets={"Jl. Contoh Melati","Jl. Simulasi Cendana","Jl. Contoh Angkasa","Jl. Simulasi Pelangi"};int x=random.nextInt(places.length),y=(x+1+random.nextInt(places.length-1))%places.length;
+        LinearLayout route=row();route.setGravity(Gravity.TOP);info.addView(route,lp(-1,-2));LinearLayout points=col(Color.TRANSPARENT);route.addView(points,lp(22,-1));LinearLayout entries=col(Color.TRANSPARENT);route.addView(entries,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout first=place(entries,places[x],streets[random.nextInt(streets.length)]+" No. "+(1+random.nextInt(90))+", Tangerang (fiktif)",pick(4));gap(entries,10);LinearLayout second=place(entries,places[y],streets[random.nextInt(streets.length)]+" No. "+(1+random.nextInt(90))+", Jakarta (fiktif)",pick(6));
+        View rail=new View(this){@Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);float cx=dp(7),top=dp(9),bottom=first.getHeight()+dp(10)+top;p.setColor(0xff747e92);p.setStrokeWidth(dp(1));c.drawLine(cx,top,cx,bottom,p);p.setColor(0xff10c47b);c.drawCircle(cx,top,dp(7),p);p.setColor(0xfff05259);c.drawCircle(cx,bottom,dp(7),p);p.setColor(WHITE);c.drawCircle(cx,top,dp(2),p);c.drawCircle(cx,bottom,dp(2),p);}};points.addView(rail,new LinearLayout.LayoutParams(-1,0,1));entries.post(()->rail.invalidate());
+        FrameLayout button=new FrameLayout(this);button.setBackground(shape(GREEN,3));LinearLayout.LayoutParams bp=lp(-1,52);bp.setMargins(dp(14),dp(10),dp(14),dp(20));page.addView(button,bp);TextView accept=text("Terima",17,WHITE,700);button.addView(accept,fp(-2,-2,Gravity.CENTER));TextView count=text("",16,WHITE,700);count.setGravity(Gravity.CENTER);count.setBackground(shape(0xff008e3a,30));FrameLayout.LayoutParams c=fp(38,38,Gravity.RIGHT|Gravity.CENTER_VERTICAL);c.rightMargin=dp(8);button.addView(count,c);button.setContentDescription("Terima simulasi");button.setOnClickListener(v->home());
+        int seconds=s<2?10:s<4?30:60;long end=SystemClock.elapsedRealtime()+seconds*1000L;Runnable timer=new Runnable(){public void run(){if(token!=generation)return;long left=(end-SystemClock.elapsedRealtime()+999)/1000;if(left<=0){home();return;}count.setText(String.valueOf(left));handler.postDelayed(this,200);}};timer.run();
+    }
+    private LinearLayout place(LinearLayout parent,String name,String address,double km){LinearLayout l=col(Color.TRANSPARENT);parent.addView(l,lp(-1,-2));LinearLayout r=row();l.addView(r,lp(-1,-2));TextView title=text(name,17,WHITE,700);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);r.addView(title,new LinearLayout.LayoutParams(0,-2,1));TextView dist=text(String.format(Locale.US,"%.2f km",km),12,MUTED,400);padding(dist,6,0,0,0);r.addView(dist,lp(-2,-2));gap(l,3);TextView addressView=add(l,address,13,WHITE,400);addressView.setMaxLines(3);addressView.setEllipsize(TextUtils.TruncateAt.END);return l;}
 }
