@@ -1,17 +1,15 @@
-# Dopaminemaxxing 0.37 Diagnostic Hotfix
+# Dopaminemaxxing 0.38 Hotfix
 
-Independent offline job-card UI practice simulator. Not affiliated with Grab. All orders, fares and locations are fictional. Only use while stationary, never while driving.
+Independent offline UI practice simulator. Not affiliated with Grab. Orders, fares and locations are fictional. Only test while stationary, never while driving.
 
-## v0.37
-- Reset the last-result text and timing trace when a new countdown or session starts.
-- Added a local timing report in Home: Lihat / salin diagnostik. Reports elapsed realtime and uptime, due and actual callback time, callback source, heartbeat gaps, process ID, and Activity/service lifecycle transitions. A bounded history (36 events) is kept, and a checkpoint is saved approximately every five heartbeats and at important events. No personal data or network access is needed. The report from a stopped process may be incomplete.
-- The original bounded sessions, stop action, notification fallback, launcher-only one-shot preview, stale-event rejection, non-wakeup process-bound alarm and timer remain unchanged. No new permissions or attempts to override OEM power management. This is a diagnostic build, not a confirmed fix for background suspension.
-- Existing UI, fare rules, ringtone and settings retained. Version code 6, version name 0.37-hotfix. Root Gradle and GitHub Actions workflow unchanged.
+## Changes
+- The timer uses a dedicated HandlerThread with monotonic elapsed deadlines; UI delivery and service state stay on the main looper. The existing process-bound non-wakeup alarm remains a fallback. Generation checks reject stale worker callbacks and the main looper prevents duplicate delivery.
+- Diagnostics retain the main heartbeat and add a separate worker heartbeat, deadline and dispatch delay. A worker thread cannot prevent Android or OEM process suspension; this build does not override power management.
+- The existing explicit one-shot launcher preview requests no Activity animation on entry and return. It still uses an Activity, not an unrestricted system overlay; OS-level task animations may remain. Other apps and recurring background events continue to use notifications. Existing launcher, screen and permission checks, expiry limits and Stop remain in place.
+- Existing job cards, fare rules, ringtone, preferences and workflow retained. Version code 7, name 0.38-hotfix.
 
-## Test while stationary
-1. Upload app/ and README.md to the existing repository, retain the working workflow. Build in Actions and install the debug APK. A different debug signing key may require uninstalling the previous version, which clears settings.
-2. Stop any old session. Start a 40-second countdown test, return to the unlocked Android launcher and keep the screen on. After roughly 50–60 seconds, open the simulator, open Lihat / salin diagnostik and copy the log. Stop the session afterwards.
-3. Repeat with a 25-second test as a control. Save each report before starting a new test. If the process was restarted, the report will identify the earlier PID and may contain only the last saved checkpoint.
-4. The logs help distinguish scheduling delay, callback source, lifecycle changes and preview eligibility. They do not by themselves prove a specific HiOS mechanism.
+## Testing
+Upload app/ and README.md into the repository; keep the working Gradle and CI files. Build and install the APK. Different debug signing keys may require uninstalling the earlier version (which clears settings).
+Stop old sessions; run a 40-second test on the unlocked launcher with the screen on while stationary, then copy the report from Lihat / salin diagnostik. Repeat with 65 and 25 seconds. Compare the main and worker heartbeat gaps, callback source, dispatch delay and launcher preview receipt. Stop the session after testing. Check whether animation still appears on entry or exit.
 
-Pure Java timing trace checked locally; Android compilation and device behavior require CI and phone testing.
+Android build and device behavior require CI and phone testing.
