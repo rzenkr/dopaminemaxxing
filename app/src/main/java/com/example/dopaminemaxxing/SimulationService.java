@@ -12,18 +12,35 @@ public class SimulationService extends Service {
     static boolean active=false;
     static long nextDue=0;
     static String lastResult="Belum ada event";
+    private static final TimingTrace trace=new TimingTrace();
+    private static final String TRACE_PREF="timing_diagnostics";
+    private static void checkpoint(Context c){
+        if(trace.started())c.getSharedPreferences(TRACE_PREF,0).edit().putString("report",trace.report()).putInt("pid",android.os.Process.myPid()).apply();
+    }
+    static void lifecycle(Context c,String event){
+        if(!trace.started()||!active)return;
+        trace.event(event,SystemClock.elapsedRealtime(),SystemClock.uptimeMillis());checkpoint(c);
+        android.util.Log.i("Dopaminemaxxing",event);
+    }
+    static String diagnosticReport(Context c){
+        if(trace.started())return "PID: "+android.os.Process.myPid()+"\n"+trace.report();
+        SharedPreferences p=c.getSharedPreferences(TRACE_PREF,0);
+        String saved=p.getString("report","");
+        if(saved.isEmpty())return "Belum ada pengujian. Mulai countdown terlebih dahulu.";
+        return "Catatan tersimpan dari proses sebelumnya (PID "+p.getInt("pid",-1)+"); PID sekarang "+android.os.Process.myPid()+". Data mungkin berhenti sebelum proses selesai.\n\n"+saved;
+    }
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Random random=new Random();
     private NotificationManager manager;
     private AlarmManager alarms;
     private AlarmManager.OnAlarmListener alarm;
-    private final Runnable statusTick=new Runnable(){public void run(){if(!active)return;manager.notify(STATUS_ID,statusNotification());if(nextDue>0)handler.postDelayed(this,1000);}};
+    private final Runnable statusTick=new Runnable(){public void run(){if(!active)return;if(trace.beat(SystemClock.elapsedRealtime(),SystemClock.uptimeMillis()))checkpoint(SimulationService.this);manager.notify(STATUS_ID,statusNotification());if(nextDue>0)handler.postDelayed(this,1000);}};
     private PracticeOverlay overlay;
     private static final String[] SERVICES={"Bike Standard","Bike Hemat","GrabFood","GrabMart","GrabExpress Instant","GrabExpress Multi Instant","GrabExpress Same Day"};
     private long end;
     private boolean recurring, testing;
     private final Runnable finish=()->stopSelf();
-    private final Runnable tick=()->fire();
+    private final Runnable tick=()->fire("Handler");
     @Override public void onCreate(){super.onCreate();overlay=new PracticeOverlay(this);manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);alarms=(AlarmManager)getSystemService(ALARM_SERVICE);
         if(Build.VERSION.SDK_INT>=26){
             NotificationChannel status=new NotificationChannel("practice_status","Sesi simulasi",NotificationManager.IMPORTANCE_LOW);status.setSound(null,null);status.enableVibration(false);manager.createNotificationChannel(status);
@@ -49,11 +66,15 @@ public class SimulationService extends Service {
         active=true;testing=TEST.equals(action);recurring=!testing||wasRecurring;
         int secs=Math.max(1,Math.min(120,intent.getIntExtra("seconds",5)));
         long now=SystemClock.elapsedRealtime();
+        lastResult=testing?"Countdown test baru • "+secs+" detik":"Sesi reguler baru";
+        trace.begin(testing?"Test "+secs+" detik":"Reguler",now,SystemClock.uptimeMillis());
+        lifecycle(this,"onStartCommand • PID "+android.os.Process.myPid());
         if(!testing)end=now+30*60*1000L;
         else if(!wasRecurring)end=now+(secs+60)*1000L;
         if(testing&&now+secs*1000L>=end){recurring=false;end=now+(secs+60)*1000L;}
         Notification status=statusNotification();
         if(Build.VERSION.SDK_INT>=34)startForeground(STATUS_ID,status,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(STATUS_ID,status);
+        lifecycle(this,"startForeground berhasil");
         if(testing)arm(secs*1000L);else schedule();
         manager.notify(STATUS_ID,statusNotification());
         handler.postDelayed(finish,Math.max(1,end-SystemClock.elapsedRealtime()));return START_NOT_STICKY;
@@ -62,13 +83,14 @@ public class SimulationService extends Service {
     private void arm(long delay){
         cancelAlarm();handler.removeCallbacks(tick);handler.removeCallbacks(statusTick);
         nextDue=SystemClock.elapsedRealtime()+delay;final long deadline=nextDue;
+        trace.arm(deadline,SystemClock.elapsedRealtime(),SystemClock.uptimeMillis());checkpoint(this);
         android.util.Log.i("Dopaminemaxxing","Scheduled in "+delay+" ms");
         handler.postDelayed(tick,delay);
         // Non-wakeup, process-bound alarm; never wakes the phone or restarts a stopped session.
         if(Build.VERSION.SDK_INT>=24&&alarms!=null){
-            alarm=()->{if(nextDue==deadline)fire();};
+            alarm=()->{if(nextDue==deadline)fire("AlarmManager");};
             try{alarms.setExact(AlarmManager.ELAPSED_REALTIME,deadline,"practice-test",alarm,handler);}
-            catch(RuntimeException ex){alarm=null;android.util.Log.w("Dopaminemaxxing","Alarm unavailable; Handler fallback",ex);}
+            catch(RuntimeException ex){alarm=null;lifecycle(this,"AlarmManager gagal: "+ex.getClass().getSimpleName());android.util.Log.w("Dopaminemaxxing","Alarm unavailable; Handler fallback",ex);}
         }
         handler.post(statusTick);
     }
@@ -79,12 +101,13 @@ public class SimulationService extends Service {
         long delay=(long)((lo+random.nextDouble()*(hi-lo))*60000L);
         if(SystemClock.elapsedRealtime()+delay<end)arm(delay);
     }
-    private void fire(){
+    private void fire(String source){
         long now=SystemClock.elapsedRealtime();
         if(!active||nextDue==0||now<nextDue)return;
+        trace.fired(source,nextDue,now,SystemClock.uptimeMillis());
         long late=now-nextDue;nextDue=0;cancelAlarm();handler.removeCallbacks(tick);handler.removeCallbacks(statusTick);
-        if(now>=end||!manager.areNotificationsEnabled()){stopSelf();return;}
-        if(late>10000){lastResult="Event dilewati • terlambat "+(late/1000)+" detik";android.util.Log.w("Dopaminemaxxing",lastResult);testing=false;if(recurring)schedule();manager.notify(STATUS_ID,statusNotification());return;}
+        if(now>=end||!manager.areNotificationsEnabled()){lifecycle(this,"Event dibatalkan: sesi habis atau notifikasi nonaktif");stopSelf();return;}
+        if(late>10000){lastResult="Event dilewati • terlambat "+(late/1000)+" detik";android.util.Log.w("Dopaminemaxxing",lastResult);lifecycle(this,lastResult);testing=false;if(recurring)schedule();manager.notify(STATUS_ID,statusNotification());return;}
         android.util.Log.i("Dopaminemaxxing","Callback late ms="+late);
         SharedPreferences prefs=getSharedPreferences("settings",0);
         java.util.ArrayList<Integer> available=new java.util.ArrayList<>();for(int i=0;i<SERVICES.length;i++)if(prefs.getBoolean("s"+i,true))available.add(i);
@@ -101,7 +124,9 @@ public class SimulationService extends Service {
                 boolean requested=false;
                 // Only explicit one-shot stationary tests on the recognized launcher.
                 // No spontaneous full-screen cards over other apps or in recurring sessions.
-                if(testing&&late<=3000&&overlay.allowed()){
+                boolean eligible=testing&&late<=3000;boolean allowed=eligible&&overlay.allowed();
+                lifecycle(this,"Preview: eligible="+eligible+", launcher allowed="+allowed);
+                if(allowed){
                     try{startActivity(new Intent(preview).putExtra("launcher_test",true).putExtra("expires",now+10000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));requested=true;}
                     catch(RuntimeException ex){android.util.Log.w("Dopaminemaxxing","Preview launch unavailable",ex);}
                 }
@@ -110,8 +135,8 @@ public class SimulationService extends Service {
 
             }
         }else lastResult="Tidak ada layanan aktif";
-        android.util.Log.i("Dopaminemaxxing","Event: "+lastResult);testing=false;if(recurring)schedule();manager.notify(STATUS_ID,statusNotification());
+        android.util.Log.i("Dopaminemaxxing","Event: "+lastResult);lifecycle(this,lastResult);testing=false;if(recurring)schedule();manager.notify(STATUS_ID,statusNotification());
     }
-    @Override public void onDestroy(){active=false;nextDue=0;cancelAlarm();handler.removeCallbacksAndMessages(null);manager.cancel(OFFER_ID);stopForeground(true);super.onDestroy();}
+    @Override public void onDestroy(){lifecycle(this,"Service onDestroy");active=false;nextDue=0;cancelAlarm();handler.removeCallbacksAndMessages(null);manager.cancel(OFFER_ID);stopForeground(true);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }

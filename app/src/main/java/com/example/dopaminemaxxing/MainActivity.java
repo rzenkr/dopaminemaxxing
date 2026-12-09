@@ -44,9 +44,9 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){super.onCreate(state);prefs=getSharedPreferences("settings",0);sound=new PracticeSound(this);getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);load();home();handleIntent(getIntent());}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
     private void handleIntent(Intent intent){if(intent!=null&&SimulationService.PREVIEW.equals(intent.getAction())){intent.setAction(null);if(SimulationService.active){boolean direct=intent.getBooleanExtra("launcher_test",false);if(SystemClock.elapsedRealtime()>intent.getLongExtra("expires",0))return;launcherTest=direct;((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(SimulationService.OFFER_ID);load();show(intent.getBooleanExtra("turbo",selectedMode==1||(selectedMode==0&&random.nextBoolean())),intent.getIntExtra("service",-1));}}}
-    @Override protected void onResume(){super.onResume();resumed=this;refreshStatus();refreshOverlay();refreshTone();statusHandler.removeCallbacks(statusTick);statusHandler.post(statusTick);}
-    @Override protected void onPause(){if(resumed==this)resumed=null;statusHandler.removeCallbacks(statusTick);super.onPause();}
-    @Override protected void onStop(){super.onStop();sound.stop();launcherTest=false;if(cardVisible)home();}
+    @Override protected void onResume(){super.onResume();SimulationService.lifecycle(this,"Activity onResume");resumed=this;refreshStatus();refreshOverlay();refreshTone();statusHandler.removeCallbacks(statusTick);statusHandler.post(statusTick);}
+    @Override protected void onPause(){SimulationService.lifecycle(this,"Activity onPause");if(resumed==this)resumed=null;statusHandler.removeCallbacks(statusTick);super.onPause();}
+    @Override protected void onStop(){super.onStop();SimulationService.lifecycle(this,"Activity onStop");sound.stop();launcherTest=false;if(cardVisible)home();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);statusHandler.removeCallbacksAndMessages(null);if(resumed==this)resumed=null;sound.stop();super.onDestroy();}
     @Override public void onBackPressed(){if(cardVisible)closeCard();else super.onBackPressed();}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -63,11 +63,20 @@ public class MainActivity extends Activity {
     private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff454d61);l.addView(v,lp(-1,1));}
     private void action(LinearLayout l,String s,Runnable a){Button b=new Button(this);b.setText(s);b.setAllCaps(false);l.addView(b,lp(-1,-2));b.setOnClickListener(v->a.run());}
     private void refreshStatus(){if(!cardVisible&&status!=null){long due=SimulationService.nextDue;String countdown=due>0?"\nEvent berikutnya: "+Math.max(0,(due-SystemClock.elapsedRealtime()+999)/1000)+" detik":"";status.setText((SimulationService.active?"Sesi aktif":"Sesi berhenti")+countdown+"\nTerakhir: "+SimulationService.lastResult);}}
+    private void showDiagnostics(){
+        String report=SimulationService.diagnosticReport(this);
+        ScrollView scroll=new ScrollView(this);TextView body=text(report,13,WHITE,400);padding(body,16,10,16,10);body.setTextIsSelectable(true);scroll.addView(body);
+        new AlertDialog.Builder(this).setTitle("Diagnostik timer v0.37").setView(scroll)
+            .setNegativeButton("Tutup",null).setPositiveButton("Salin log",(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Diagnostik timer",report));Toast.makeText(this,"Log disalin",Toast.LENGTH_SHORT).show();
+            }).show();
+    }
     private void closeCard(){boolean back=launcherTest;launcherTest=false;home();if(back)moveTaskToBack(true);}
     private void home(){sound.stop();generation++;handler.removeCallbacksAndMessages(null);cardVisible=false;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout l=col(NAVY);padding(l,16,16,16,16);scroll.addView(l);setContentView(scroll);
-        add(l,"Dopaminemaxxing",24,WHITE,700);gap(l,6);add(l,"v0.36 Hotfix • Simulator offline",14,MUTED,400);gap(l,10);add(l,"SIMULASI • BUKAN ORDER ASLI",14,0xffff8585,700);gap(l,6);add(l,"Gunakan hanya saat tidak berkendara. Preview otomatis hanya untuk countdown test di Home Android; aplikasi lain memakai notifikasi.",14,MUTED,400);gap(l,12);
-        status=add(l,"",16,WHITE,500);refreshStatus();gap(l,8);
+        add(l,"Dopaminemaxxing",24,WHITE,700);gap(l,6);add(l,"v0.37 Diagnostic Hotfix • Simulator offline",14,MUTED,400);gap(l,10);add(l,"SIMULASI • BUKAN ORDER ASLI",14,0xffff8585,700);gap(l,6);add(l,"Gunakan hanya saat tidak berkendara. Preview otomatis hanya untuk countdown test di Home Android; aplikasi lain memakai notifikasi.",14,MUTED,400);gap(l,12);
+        status=add(l,"",16,WHITE,500);refreshStatus();action(l,"Lihat / salin diagnostik",this::showDiagnostics);gap(l,8);
         add(l,"Countdown test (detik)",14,MUTED,500);
         LinearLayout testRow=row();l.addView(testRow,lp(-1,-2));testSeconds=new EditText(this);testSeconds.setSingleLine(true);testSeconds.setTextColor(WHITE);testSeconds.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);testSeconds.setText(prefs.getString("test_seconds","5"));testRow.addView(testSeconds,new LinearLayout.LayoutParams(0,-2,1));Button test=new Button(this);test.setAllCaps(false);test.setText("Mulai countdown");testRow.addView(test,lp(-2,-2));test.setOnClickListener(v->beginTest());
         add(l,"Test sekali jalan (1–120 detik), terpisah dari interval normal. Stop untuk membatalkan.",12,MUTED,400);gap(l,8);
