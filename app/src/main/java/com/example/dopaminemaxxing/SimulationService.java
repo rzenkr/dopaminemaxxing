@@ -5,7 +5,7 @@ import android.content.*;
 import android.os.*;
 import java.util.Random;
 
-/** A user-started, silent practice session. Never launches UI from the background. */
+/** A user-started practice session with a limited optional overlay and notification. Never launches an Activity automatically. */
 public class SimulationService extends Service {
     static final String START="com.example.dopaminemaxxing.START", STOP="com.example.dopaminemaxxing.STOP", PREVIEW="com.example.dopaminemaxxing.PREVIEW";
     static final int STATUS_ID=101, OFFER_ID=102;
@@ -13,21 +13,27 @@ public class SimulationService extends Service {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Random random=new Random();
     private NotificationManager manager;
+    private PracticeOverlay overlay;
+    private static final String[] SERVICES={"Bike Standard","Bike Hemat","GrabFood","GrabMart","GrabExpress Instant","GrabExpress Multi Instant","GrabExpress Same Day"};
     private long end;
     private final Runnable tick=new Runnable(){public void run(){
         if(!active || SystemClock.elapsedRealtime()>=end){stopSelf();return;}
         if(!manager.areNotificationsEnabled()){stopSelf();return;}
-        Intent preview=new Intent(SimulationService.this,MainActivity.class).setAction(PREVIEW)
+        SharedPreferences prefs=getSharedPreferences("settings",0);
+        java.util.ArrayList<Integer> available=new java.util.ArrayList<>();for(int i=0;i<SERVICES.length;i++)if(prefs.getBoolean("s"+i,true))available.add(i);
+        if(available.isEmpty()){schedule();return;}
+        int service=available.get(random.nextInt(available.size()));int mode=prefs.getInt("mode",0);boolean turbo=mode==1||(mode==0&&random.nextBoolean());
+        Intent preview=new Intent(SimulationService.this,MainActivity.class).setAction(PREVIEW).putExtra("service",service).putExtra("turbo",turbo)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification notification=builder("practice_cards").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("SIMULASI • Job card latihan")
-            .setContentText("Ketuk untuk melihat contoh. Bukan order asli.")
+            .setContentText(SERVICES[service]+" • Ketuk untuk melihat contoh. Bukan order asli.")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
             .setOnlyAlertOnce(true).setContentIntent(PendingIntent.getActivity(SimulationService.this,2,preview,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)).build();
-        manager.notify(OFFER_ID,notification);
+        manager.notify(OFFER_ID,notification);overlay.show(SERVICES[service],turbo);
         schedule();
     }};
-    @Override public void onCreate(){super.onCreate();manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+    @Override public void onCreate(){super.onCreate();overlay=new PracticeOverlay(this);manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
         if(Build.VERSION.SDK_INT>=26){
             NotificationChannel status=new NotificationChannel("practice_status","Sesi simulasi",NotificationManager.IMPORTANCE_LOW);status.setSound(null,null);status.enableVibration(false);manager.createNotificationChannel(status);
             NotificationChannel cards=new NotificationChannel("practice_cards","Kartu latihan",NotificationManager.IMPORTANCE_LOW);cards.setSound(null,null);cards.enableVibration(false);manager.createNotificationChannel(cards);
@@ -37,7 +43,7 @@ public class SimulationService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null||STOP.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
         if(!START.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
-        handler.removeCallbacksAndMessages(null);manager.cancel(OFFER_ID);
+        handler.removeCallbacksAndMessages(null);overlay.hide();manager.cancel(OFFER_ID);
         Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent openPi=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stopPi=PendingIntent.getService(this,1,new Intent(this,SimulationService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -55,6 +61,6 @@ public class SimulationService extends Service {
         long delay=(long)((lo+random.nextDouble()*(hi-lo))*60000L);
         if(SystemClock.elapsedRealtime()+delay<end)handler.postDelayed(tick,delay);
     }
-    @Override public void onDestroy(){active=false;handler.removeCallbacksAndMessages(null);manager.cancel(OFFER_ID);stopForeground(true);super.onDestroy();}
+    @Override public void onDestroy(){active=false;handler.removeCallbacksAndMessages(null);overlay.hide();manager.cancel(OFFER_ID);stopForeground(true);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }

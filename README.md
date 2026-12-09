@@ -1,14 +1,20 @@
-# Dopaminemaxxing 0.2 Alpha
+# Dopaminemaxxing 0.3 Alpha
 
-Independent offline job-card UI practice simulator. Not affiliated with Grab. All offers, earnings and locations are fictional; use only while stationary, never while driving.
+Independent offline job-card UI practice simulator. Not affiliated with Grab. All offers, earnings and locations are fictional. Use only while stationary; never use during driving or navigation.
 
-## Changes
-- Turbo: vector check, square-edged dialog, regular typography, plain tap-to-continue text.
-- Sortir: custom vectors, payment and promotion badges, gem, service icons, pickup/drop-off timeline, right-aligned distances and circular countdown (10/30/60 seconds).
-- Background practice: explicit start, Android notification permission, silent notification with Stop; tap a practice notification to open the simulator. No overlay, no automatic fullscreen launch, no access to other apps. Sessions expire after 30 minutes; interval settings accept 0.1–30 minutes. Swiping away the app stops the session. No audio, vibration, location, account access, or internet.
-- Existing Gradle and successful GitHub Actions workflow retained. Version code 2; version name 0.2-alpha.
+## v0.3 changes
+- Bold time values in Turbo and Sortir; descriptive text remains regular.
+- Bike Hemat simulated fare is capped at Rp30,000. If the configured minimum exceeds the cap, both ends of the range are capped at Rp30,000 for Bike Hemat only. Other services are unchanged.
+- Native Android ringtone picker, saved local choice, optional sound and Test ringtone. The system ringtone is not changed. Sound is disabled by default, respects silent/vibrate and Do Not Disturb, and stops on dismissal or after at most eight seconds. Custom sounds depend on the device picker and available URI access.
+- Optional Android system overlay for stationary practice (Android 10+). This is a compact, distinct, non-interactive SIMULASI banner, not the full-screen job card. It can appear automatically on the launcher or supported calculator apps only when the recent foreground activity can be identified. It disappears after eight seconds or when the app changes; app detection is best-effort and may be delayed by the OS. The full job card is opened from the simulation notification. Unknown foreground apps, lock screen, other apps, missing permissions, and older Android versions use notification-only mode.
+- Overlay and usage access are optional and must be granted through Android settings; usage events are checked locally, never saved or transmitted. No accessibility service, Internet access, or interaction with GrabDriver. Overlay is off by default.
+- Existing 30-minute session limit, Stop notification and 10/30/60-second Sortir countdown retained. Version code 3, version name 0.3-alpha.
 
 ## Build and test
-Download the artifact from a completed Build APK workflow and extract the debug APK. A previous debug APK may use a different signing key on a new CI runner; if Android rejects the update, uninstall the previous test build first (its saved settings will be lost). Do not bypass Play Protect.
+Upload the `app` folder and this README to the existing repository. Keep its working root Gradle files and GitHub Actions workflow unchanged. Download the APK artifact from the completed Build APK workflow. Debug signing may differ across CI builds; if the update is rejected because of a signing mismatch, uninstall the previous test APK first (this clears its saved settings).
 
-Test both modes and all seven services using the Home screen preview controls. To test background, grant notification permission, set a short interval and start a session while stationary; switch apps, then open the practice notification from the notification shade. Stop ends the session. Background timing may be delayed by Android power management. No emulator/device or Android compiler test was performed in the authoring environment.
+1. Preview Turbo and Sortir inside the app. Test Bike Hemat alone with a range above Rp30,000.
+2. Choose a ringtone from the Android picker, enable it and test. Check silent mode and dismissal. Custom sounds may vary by OEM.
+3. While stationary, enable the optional overlay, grant both requested permissions, enable app notifications and set the interval to 0.1–0.2 minutes. Start the session and return to the Android home screen or open a supported calculator. The compact banner appears only if the recent foreground activity is recognized. A notification is available to open the full card. If recognition fails, the notification is the fallback. No overlay appears on arbitrary apps by design. Stop the session when finished.
+
+No Android SDK/device build was performed in the authoring environment. The fare rule was tested using Java; XML was parsed and the ZIP was checked. Device behavior and Gradle compilation need CI/device verification.

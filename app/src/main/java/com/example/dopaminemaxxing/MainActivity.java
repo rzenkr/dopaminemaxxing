@@ -8,6 +8,9 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
@@ -27,15 +30,17 @@ public class MainActivity extends Activity {
     private final boolean[] enabled=new boolean[7];
     private Spinner mode;
     private SharedPreferences prefs;
-    private TextView status;
+    private TextView status, ringtoneTitle, overlayStatus;
+    private PracticeSound sound;
+    private static final int PICK_TONE=31;
     private int selectedMode, generation;
     private boolean cardVisible;
-    @Override public void onCreate(Bundle state){super.onCreate(state);prefs=getSharedPreferences("settings",0);getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);load();home();handleIntent(getIntent());}
+    @Override public void onCreate(Bundle state){super.onCreate(state);prefs=getSharedPreferences("settings",0);sound=new PracticeSound(this);getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);load();home();handleIntent(getIntent());}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIntent(intent);}
-    private void handleIntent(Intent intent){if(intent!=null&&SimulationService.PREVIEW.equals(intent.getAction())){intent.setAction(null);if(SimulationService.active){load();show(selectedMode==1||(selectedMode==0&&random.nextBoolean()));}}}
-    @Override protected void onResume(){super.onResume();refreshStatus();}
-    @Override protected void onStop(){super.onStop();if(cardVisible)home();}
-    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
+    private void handleIntent(Intent intent){if(intent!=null&&SimulationService.PREVIEW.equals(intent.getAction())){intent.setAction(null);if(SimulationService.active){load();show(intent.getBooleanExtra("turbo",selectedMode==1||(selectedMode==0&&random.nextBoolean())),intent.getIntExtra("service",-1));}}}
+    @Override protected void onResume(){super.onResume();refreshStatus();refreshOverlay();refreshTone();}
+    @Override protected void onStop(){super.onStop();sound.stop();if(cardVisible)home();}
+    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);sound.stop();super.onDestroy();}
     @Override public void onBackPressed(){if(cardVisible)home();else super.onBackPressed();}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout col(int color){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(color);return l;}
@@ -51,18 +56,33 @@ public class MainActivity extends Activity {
     private void line(LinearLayout l){View v=new View(this);v.setBackgroundColor(0xff454d61);l.addView(v,lp(-1,1));}
     private void action(LinearLayout l,String s,Runnable a){Button b=new Button(this);b.setText(s);b.setAllCaps(false);l.addView(b,lp(-1,-2));b.setOnClickListener(v->a.run());}
     private void refreshStatus(){if(!cardVisible&&status!=null)status.setText(SimulationService.active?"Sesi aktif • maksimal 30 menit":"Sesi berhenti");}
-    private void home(){generation++;handler.removeCallbacksAndMessages(null);cardVisible=false;
+    private void home(){sound.stop();generation++;handler.removeCallbacksAndMessages(null);cardVisible=false;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout l=col(NAVY);padding(l,16,16,16,16);scroll.addView(l);setContentView(scroll);
-        add(l,"Dopaminemaxxing",24,WHITE,700);gap(l,6);add(l,"v0.2 Alpha • Simulator offline",14,MUTED,400);gap(l,10);add(l,"SIMULASI • BUKAN ORDER ASLI",14,0xffff8585,700);gap(l,6);add(l,"Hanya gunakan saat tidak berkendara. Sesi background mengirim notifikasi senyap, bukan overlay.",14,MUTED,400);gap(l,12);
+        add(l,"Dopaminemaxxing",24,WHITE,700);gap(l,6);add(l,"v0.3 Alpha • Simulator offline",14,MUTED,400);gap(l,10);add(l,"SIMULASI • BUKAN ORDER ASLI",14,0xffff8585,700);gap(l,6);add(l,"Gunakan hanya saat tidak berkendara. Overlay latihan terbatas pada Home Android atau kalkulator; aplikasi lain memakai notifikasi.",14,MUTED,400);gap(l,12);
         status=add(l,"",16,WHITE,500);refreshStatus();gap(l,8);
         mode=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Random","Turbo","Sortir"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(adapter);mode.setSelection(prefs.getInt("mode",0));l.addView(mode,lp(-1,48));
         for(int i=0;i<8;i++){gap(l,8);add(l,labels[i],14,MUTED,400);fields[i]=new EditText(this);fields[i].setTextColor(WHITE);fields[i].setSingleLine(true);fields[i].setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(i<2||i>=4?android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL:0));String val=prefs.getString("v"+i,defaults[i]);if(i<2){try{if(Double.parseDouble(val)>30)val=defaults[i];}catch(Exception ignored){val=defaults[i];}}fields[i].setText(val);l.addView(fields[i],lp(-1,-2));}
         gap(l,10);add(l,"Jenis layanan",16,WHITE,700);for(int i=0;i<7;i++){checks[i]=new CheckBox(this);checks[i].setText(names[i]);checks[i].setTextColor(WHITE);checks[i].setChecked(prefs.getBoolean("s"+i,true));l.addView(checks[i],lp(-1,-2));}
+        gap(l,16);add(l,"Ringtone simulasi",17,WHITE,700);
+        CheckBox audio=new CheckBox(this);audio.setText("Aktifkan ringtone");audio.setTextColor(WHITE);audio.setChecked(prefs.getBoolean("ring_enabled",false));l.addView(audio,lp(-1,-2));audio.setOnCheckedChangeListener((b,on)->{prefs.edit().putBoolean("ring_enabled",on).apply();if(!on)sound.stop();});
+        ringtoneTitle=add(l,"",14,MUTED,400);refreshTone();
+        action(l,"Pilih ringtone Android",this::pickTone);action(l,"Test ringtone",()->{if(!sound.play(true))Toast.makeText(this,"Tidak ada suara (cek pilihan ringtone / mode senyap)",Toast.LENGTH_SHORT).show();});
+        gap(l,16);add(l,"Overlay latihan (terbatas)",17,WHITE,700);
+        CheckBox overlay=new CheckBox(this);overlay.setText("Aktifkan overlay latihan");overlay.setTextColor(WHITE);overlay.setChecked(prefs.getBoolean("overlay_enabled",false));l.addView(overlay,lp(-1,-2));overlay.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean("overlay_enabled",on).apply());
+        overlayStatus=add(l,"",13,MUTED,400);refreshOverlay();
+        action(l,"Izin tampil di atas aplikasi lain",()->openSetting(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
+        action(l,"Izin akses penggunaan (cek aplikasi aktif)",()->openSetting(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
+        add(l,"Overlay kecil, bertanda SIMULASI, muncul otomatis hanya di Home Android/kalkulator. Akses penggunaan diperiksa lokal, tidak disimpan atau dikirim. Tanpa izin, notifikasi biasa tetap berfungsi.",13,MUTED,400);
         action(l,"Simpan pengaturan",()->{if(save())Toast.makeText(this,"Tersimpan",Toast.LENGTH_SHORT).show();});
-        action(l,"Start sesi (30 menit)",()->{if(save())new AlertDialog.Builder(this).setTitle("Mulai sesi simulasi?").setMessage("Pastikan sedang tidak berkendara. Notifikasi latihan dapat dihentikan kapan saja.").setNegativeButton("Batal",null).setPositiveButton("Mulai",(d,w)->startSession()).show();});
+        action(l,"Start sesi (30 menit)",()->{if(save())new AlertDialog.Builder(this).setTitle("Mulai sesi simulasi?").setMessage("Pastikan sedang tidak berkendara. Sesi latihan dapat dihentikan kapan saja melalui notifikasi.").setNegativeButton("Batal",null).setPositiveButton("Mulai",(d,w)->startSession()).show();});
         action(l,"Stop",()->{stopService(new Intent(this,SimulationService.class));status.setText("Sesi berhenti");});
         action(l,"Test Turbo",()->{if(save())show(true);});action(l,"Test Sortir",()->{if(save())show(false);});
     }
+    private void openSetting(Intent intent){try{startActivity(intent);}catch(RuntimeException ex){Toast.makeText(this,"Menu izin tidak tersedia pada perangkat ini",Toast.LENGTH_LONG).show();}}
+    private void refreshOverlay(){if(overlayStatus!=null)overlayStatus.setText("Tampil di atas aplikasi lain: "+(Settings.canDrawOverlays(this)?"diizinkan":"belum diizinkan")+"\nAkses penggunaan: "+(PracticeOverlay.hasUsage(this)?"diizinkan":"belum diizinkan"));}
+    private void refreshTone(){if(ringtoneTitle!=null)ringtoneTitle.setText("Nada: "+sound.title());}
+    private void pickTone(){sound.stop();Intent i=new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_RINGTONE|RingtoneManager.TYPE_NOTIFICATION);i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Pilih ringtone simulasi");i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true);i.putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI,Settings.System.DEFAULT_NOTIFICATION_URI);i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true);i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,sound.uri());try{startActivityForResult(i,PICK_TONE);}catch(ActivityNotFoundException e){Toast.makeText(this,"Ringtone picker tidak tersedia",Toast.LENGTH_LONG).show();}}
+    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==PICK_TONE&&result==RESULT_OK&&data!=null){Uri chosen=data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);prefs.edit().putString("ring_uri",chosen==null?"":chosen.toString()).apply();refreshTone();}}
     private void load(){for(int i=0;i<8;i++){try{vals[i]=Double.parseDouble(prefs.getString("v"+i,defaults[i]));}catch(Exception e){vals[i]=Double.parseDouble(defaults[i]);}}for(int i=0;i<7;i++)enabled[i]=prefs.getBoolean("s"+i,true);selectedMode=prefs.getInt("mode",0);}
     private boolean save(){try{double[] tmp=new double[8];boolean[] en=new boolean[7];for(int i=0;i<8;i++){tmp[i]=Double.parseDouble(fields[i].getText().toString());if(!Double.isFinite(tmp[i])||tmp[i]<0||tmp[i]>(i<2?30:i<4?1000000:200))throw new Exception();}for(int i=0;i<8;i+=2)if(tmp[i]>tmp[i+1])throw new Exception();if(tmp[0]<0.1)throw new Exception();boolean any=false;for(int i=0;i<7;i++){en[i]=checks[i].isChecked();any|=en[i];}if(!any)throw new Exception();selectedMode=mode.getSelectedItemPosition();SharedPreferences.Editor e=prefs.edit().putInt("mode",selectedMode);for(int i=0;i<8;i++)e.putString("v"+i,fields[i].getText().toString());for(int i=0;i<7;i++)e.putBoolean("s"+i,en[i]);e.apply();System.arraycopy(tmp,0,vals,0,8);System.arraycopy(en,0,enabled,0,7);return true;}catch(Exception e){Toast.makeText(this,"Periksa rentang (interval 0,1–30 menit) dan pilih minimal satu layanan",Toast.LENGTH_LONG).show();return false;}}
     private void startSession(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},22);return;}NotificationManager n=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);if(!n.areNotificationsEnabled()){Toast.makeText(this,"Aktifkan notifikasi aplikasi untuk memulai sesi",Toast.LENGTH_LONG).show();return;}Intent i=new Intent(this,SimulationService.class).setAction(SimulationService.START);try{if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);status.setText("Sesi aktif • maksimal 30 menit");}catch(RuntimeException e){Toast.makeText(this,"Sesi gagal dimulai: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}}
@@ -70,7 +90,8 @@ public class MainActivity extends Activity {
     private double pick(int i){return vals[i]+random.nextDouble()*(vals[i+1]-vals[i]);}
     private String eta(){return new SimpleDateFormat("hh:mm a",Locale.US).format(new Date(System.currentTimeMillis()+(15+random.nextInt(46))*60000L));}
     private TextView warning(){TextView t=text("SIMULASI • BUKAN ORDER ASLI",13,0xffff8585,700);padding(t,14,10,14,8);return t;}
-    private void show(boolean turbo){handler.removeCallbacksAndMessages(null);int token=++generation;cardVisible=true;ArrayList<Integer> available=new ArrayList<>();for(int i=0;i<7;i++)if(enabled[i])available.add(i);if(available.isEmpty()){home();return;}int s=available.get(random.nextInt(available.size()));String time=eta();if(turbo)showTurbo(s,time);else showSortir(s,time,token);}
+    private void show(boolean turbo){show(turbo,-1);}
+    private void show(boolean turbo,int requestedService){sound.stop();handler.removeCallbacksAndMessages(null);int token=++generation;cardVisible=true;ArrayList<Integer> available=new ArrayList<>();for(int i=0;i<7;i++)if(enabled[i])available.add(i);if(available.isEmpty()){home();return;}int s=available.contains(requestedService)?requestedService:available.get(random.nextInt(available.size()));String time=eta();if(turbo)showTurbo(s,time);else showSortir(s,time,token);sound.play(false);}
     private void showTurbo(int s,String time){
         LinearLayout page=col(0xff202329);page.addView(warning(),lp(-1,-2));
         FrameLayout center=new FrameLayout(this);page.addView(center,new LinearLayout.LayoutParams(-1,0,1));padding(center,8,6,8,6);
@@ -79,7 +100,7 @@ public class MainActivity extends Activity {
         TextView msg=add(dialog,"Orderan Turbo sudah diterima otomatis!",21,Color.BLACK,400);msg.setGravity(Gravity.CENTER);padding(msg,16,18,16,16);
         ImageView tick=icon(R.drawable.ic_turbo_check);LinearLayout.LayoutParams ip=lp(120,120);ip.gravity=Gravity.CENTER_HORIZONTAL;dialog.addView(tick,ip);gap(dialog,18);
         TextView sub=add(dialog,s<2?"Penumpang Anda sedang menunggu.":s<4?"Estimasi pengantaran tiba pada":"Yuk, mulai!",18,Color.BLACK,400);sub.setGravity(Gravity.CENTER);padding(sub,12,0,12,0);
-        if(s>=2&&s<4){gap(dialog,5);TextView eta=add(dialog,time,22,Color.BLACK,400);eta.setGravity(Gravity.CENTER);}gap(dialog,24);
+        if(s>=2&&s<4){gap(dialog,5);TextView eta=add(dialog,time,22,Color.BLACK,700);eta.setGravity(Gravity.CENTER);}gap(dialog,24);
         TextView tap=add(page,"Tekan di mana saja untuk melanjutkan.",18,WHITE,400);tap.setGravity(Gravity.CENTER);padding(tap,8,10,8,16);
         page.setOnClickListener(v->home());center.setOnClickListener(v->home());dialog.setOnClickListener(v->home());tap.setOnClickListener(v->home());setContentView(page);
     }
@@ -88,10 +109,10 @@ public class MainActivity extends Activity {
         LinearLayout page=col(BODY);setContentView(page);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout contents=col(BODY);scroll.addView(contents);
         FrameLayout head=new FrameLayout(this);head.setBackgroundColor(NAVY);contents.addView(head,lp(-1,-2));LinearLayout amount=col(Color.TRANSPARENT);padding(amount,34,40,18,30);head.addView(amount,fp(-1,-2,Gravity.TOP));
         TextView flag=warning();head.addView(flag,fp(-2,-2,Gravity.TOP|Gravity.LEFT));ImageView close=icon(R.drawable.ic_close);close.setContentDescription("Tutup simulasi");FrameLayout.LayoutParams cp=fp(28,28,Gravity.TOP|Gravity.RIGHT);cp.topMargin=dp(12);cp.rightMargin=dp(16);head.addView(close,cp);close.setOnClickListener(v->home());
-        long fare=Math.round(pick(2));add(amount,"Rp",12,MUTED,400);gap(amount,2);add(amount,String.format(new Locale("id","ID"),"%,d",fare),30,WHITE,400);gap(amount,2);add(amount,"Pendapatan bersih",14,WHITE,700);gap(amount,18);
+        long fare=FareRules.pick(vals[2],vals[3],s,random);add(amount,"Rp",12,MUTED,400);gap(amount,2);add(amount,String.format(new Locale("id","ID"),"%,d",fare),30,WHITE,400);gap(amount,2);add(amount,"Pendapatan bersih",14,WHITE,700);gap(amount,18);
         LinearLayout tags=row();amount.addView(tags,lp(-1,-2));boolean cash=random.nextBoolean();tags.addView(badge(cash?"Tunai":"Nontunai",cash?0xff356e50:0xff0865a9,WHITE),lp(-2,-2));if(random.nextBoolean()){Space space=new Space(this);tags.addView(space,lp(6,1));tags.addView(badge("Promosi",0xffffcf49,0xff262020),lp(-2,-2));}tags.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));tags.addView(text(String.valueOf(Math.min(70,Math.round(fare/1500.0))),17,WHITE,500),lp(-2,-2));ImageView gem=icon(R.drawable.ic_gem);LinearLayout.LayoutParams gp=lp(19,19);gp.leftMargin=dp(4);tags.addView(gem,gp);
         LinearLayout info=col(BODY);padding(info,14,14,14,14);contents.addView(info,lp(-1,-2));LinearLayout service=row();info.addView(service,lp(-1,-2));int serviceIcon=s<2?R.drawable.ic_bike:s==2?R.drawable.ic_food:s==3?R.drawable.ic_mart:R.drawable.ic_express;service.addView(icon(serviceIcon),lp(23,23));Space sp=new Space(this);service.addView(sp,lp(8,1));TextView serviceName=text(names[s],17,WHITE,700);serviceName.setMaxLines(2);service.addView(serviceName,new LinearLayout.LayoutParams(0,-2,1));if(random.nextBoolean()){service.addView(icon(R.drawable.ic_choice),lp(23,23));TextView choice=text("Pilihan",12,0xff31c589,400);padding(choice,5,0,0,0);service.addView(choice,lp(-2,-2));}gap(info,13);line(info);gap(info,13);
-        LinearLayout er=row();info.addView(er,lp(-1,-2));TextView est=text(s<2?"Estimasi perjalanan tiba pada":"Estimasi pengantaran tiba pada",12,MUTED,400);er.addView(est,new LinearLayout.LayoutParams(0,-2,1));TextView et=text(time,15,WHITE,500);padding(et,5,0,0,0);er.addView(et,lp(-2,-2));gap(info,13);line(info);gap(info,12);
+        LinearLayout er=row();info.addView(er,lp(-1,-2));TextView est=text(s<2?"Estimasi perjalanan tiba pada":"Estimasi pengantaran tiba pada",12,MUTED,400);er.addView(est,new LinearLayout.LayoutParams(0,-2,1));TextView et=text(time,15,WHITE,700);padding(et,5,0,0,0);er.addView(et,lp(-2,-2));gap(info,13);line(info);gap(info,12);
         String[] places={"Toko Sinar Pagi","Kedai Melati","Gedung Cendana","Apartemen Angkasa","Pasar Bintang","Ruko Pelangi"};String[] streets={"Jl. Contoh Melati","Jl. Simulasi Cendana","Jl. Contoh Angkasa","Jl. Simulasi Pelangi"};int x=random.nextInt(places.length),y=(x+1+random.nextInt(places.length-1))%places.length;
         LinearLayout route=row();route.setGravity(Gravity.TOP);info.addView(route,lp(-1,-2));LinearLayout points=col(Color.TRANSPARENT);route.addView(points,lp(22,-1));LinearLayout entries=col(Color.TRANSPARENT);route.addView(entries,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout first=place(entries,places[x],streets[random.nextInt(streets.length)]+" No. "+(1+random.nextInt(90))+", Tangerang (fiktif)",pick(4));gap(entries,10);LinearLayout second=place(entries,places[y],streets[random.nextInt(streets.length)]+" No. "+(1+random.nextInt(90))+", Jakarta (fiktif)",pick(6));
